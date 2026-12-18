@@ -1,0 +1,3 @@
+"comparison","group1","group2","n_group1","n_group2","mean_group1","mean_group2","sd_group1","sd_group2","t_statistic","df","p_value","test_method"
+"N50cess vs Control","N50cess","Control",5,5,9.6313995316,1.2987724292,3.89103111364354,0.216126017843621,4.78116060154306,4.02468144312219,0.0086352346741298,"Welch's t-test (uncorrected, planned comparisons)"
+"N50cont vs Control","N50cont","Control",5,5,20.550641922,1.2987724292,6.62680739856566,0.216126017843621,6.49266078313638,4.00850932090062,0.00288084287044915,"Welch's t-test (uncorrected, planned comparisons)"

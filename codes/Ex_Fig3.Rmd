@@ -1,0 +1,571 @@
+---
+title: "Ex_Fig3"
+output: html_document
+date: "2026-12-15"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars,fig.width=6.5,fig.height=5.5}
+rm(list = ls())
+
+# ======================
+# Load packages
+# ======================
+library(ggplot2)
+library(dplyr)
+library(readxl)
+library(ggtext)
+
+# 设置工作目录
+setwd("~/Desktop/codes")
+df_c <- read_excel("~/Desktop/codes/data/Ex_Fig3_data.xlsx", sheet = "exp1a")
+df_c <- df_c %>%
+  mutate(TR = case_when(
+    TR == "YN50" ~ "N50cont",
+    TR == "NN50" ~ "N50cess",
+    TR == "N0"   ~ "Control"
+  )) %>%
+  filter(is.finite(risk_score))
+df_c$risk_score <- (df_c$risk_score - min(df_c$risk_score, na.rm = TRUE)) / 
+  (max(df_c$risk_score, na.rm = TRUE) - min(df_c$risk_score, na.rm = TRUE)) * 100
+df_c$TR <- factor(df_c$TR, levels = c("Control", "N50cess", "N50cont"))
+
+cat("======== Sample counts per group ========\n")
+print(table(df_c$TR))
+cat("归一化后的 risk_score 数值范围：\n")
+print(range(df_c$risk_score, na.rm = TRUE)) 
+
+# ==================================================================
+# 2. Welch's t-test（基于归一化后的 risk_score）
+# ==================================================================
+Control  <- df_c %>% filter(TR == "Control")  %>% pull(risk_score)
+N50cess  <- df_c %>% filter(TR == "N50cess")  %>% pull(risk_score)
+N50cont  <- df_c %>% filter(TR == "N50cont")  %>% pull(risk_score)
+
+t1 <- t.test(N50cess, Control, var.equal = FALSE)
+t2 <- t.test(N50cont, Control, var.equal = FALSE)
+p_raw <- c(t1$p.value, t2$p.value)
+
+cat("\n--- Welch's t-test on normalized risk_score ---\n")
+cat("N50cess vs Control: t =", round(t1$statistic,3),
+    " df =", round(t1$parameter,2), " p =", p_raw[1], "\n")
+cat("N50cont vs Control: t =", round(t2$statistic,3),
+    " df =", round(t2$parameter,2), " p =", p_raw[2], "\n")
+annot_labels <- c(
+  sprintf("<b><i>t</i> = %.2f, <i>p</i> = %.3f</b>", t1$statistic, p_raw[1]),
+  sprintf("<b><i>t</i> = %.2f, <i>p</i> = %.3f</b>", t2$statistic, p_raw[2])
+)
+y_max <- max(df_c$risk_score, na.rm = TRUE)
+y_min <- min(df_c$risk_score, na.rm = TRUE)
+rng   <- y_max - y_min
+if (!is.finite(rng) || rng <= 0) rng <- 1
+
+bracket_y1 <- y_max + rng * 0.12
+bracket_y2 <- y_max + rng * 0.32
+y_top      <- y_max + rng * 0.85
+tip        <- rng * 0.015
+col_ctrl <- "#c4c4c4"
+col_blue <- "blue"
+col_red  <- "red"
+brk <- data.frame(
+  x     = c(1.6, 2.2),
+  xmin  = c(1, 1),
+  xmax  = c(2, 3),
+  y     = c(bracket_y1, bracket_y2),
+  label = annot_labels,
+  stringsAsFactors = FALSE
+)
+group_colors <- c(
+  "Control" = col_ctrl, 
+  "N50cess" = col_blue, 
+  "N50cont" = col_red
+)
+p <- ggplot(df_c, aes(x = TR, y = risk_score, fill = TR)) +
+  geom_boxplot(width = 0.5, alpha = 0.6, linewidth = 0.5,
+               outlier.shape = NA) +
+  geom_jitter(aes(color = TR),
+              position = position_jitter(width = 0.15),
+              size = 8, alpha = 0.5, show.legend = FALSE) +
+  scale_fill_manual(values = group_colors) +
+  scale_color_manual(values = group_colors) +
+  scale_x_discrete(
+    labels = c("Control", "N50<sub>cess</sub>", "N50<sub>cont</sub>")
+  ) +
+  scale_y_continuous(
+    limits = c(y_min - rng * 0.02, y_top),
+    expand = c(0, 0)
+  ) +
+  geom_segment(data = brk[1, ], aes(x = xmin, xend = xmax, y = y, yend = y),
+               colour = col_blue, inherit.aes = FALSE, linewidth = 0.6) +
+  geom_segment(data = brk[1, ], aes(x = xmin, xend = xmin, y = y - tip, yend = y),
+               colour = col_blue, inherit.aes = FALSE, linewidth = 0.6) +
+  geom_segment(data = brk[1, ], aes(x = xmax, xend = xmax, y = y - tip, yend = y),
+               colour = col_blue, inherit.aes = FALSE, linewidth = 0.6) +
+  geom_richtext(data = brk[1, ], aes(x = x, y = y, label = label),
+                color = col_blue, inherit.aes = FALSE,
+                size = 5.5, vjust = -0.25,
+                fill = NA, label.color = NA,
+                label.padding = unit(0, "pt")) +
+  geom_segment(data = brk[2, ], aes(x = xmin, xend = xmax, y = y, yend = y),
+               colour = col_red, inherit.aes = FALSE, linewidth = 0.6) +
+  geom_segment(data = brk[2, ], aes(x = xmin, xend = xmin, y = y - tip, yend = y),
+               colour = col_red, inherit.aes = FALSE, linewidth = 0.6) +
+  geom_segment(data = brk[2, ], aes(x = xmax, xend = xmax, y = y - tip, yend = y),
+               colour = col_red, inherit.aes = FALSE, linewidth = 0.6) +
+  geom_richtext(data = brk[2, ], aes(x = x, y = y, label = label),
+                color = col_red, inherit.aes = FALSE,
+                size = 5.5, vjust = -0.25,
+                fill = NA, label.color = NA,
+                label.padding = unit(0, "pt")) +
+  labs(x = NULL, y = "Risk score") +
+  theme_bw() +
+  theme(
+    text = element_text(size = 12, colour = "black", face = "bold"),
+    legend.position = "none", 
+    axis.text.x  = element_markdown(colour = "black", size = 16, face = "bold"),
+    axis.text.y  = element_text(colour = "black", size = 10, face = "bold"),
+    axis.title.y = element_text(colour = "black", size = 16, face = "bold", angle = 90),
+    axis.title.x = element_text(colour = "black", size = 16, face = "bold"),
+    axis.ticks.y = element_line(color = "black", linewidth = 0.6),
+    axis.ticks.x = element_line(color = "black", linewidth = 0.6),
+    panel.grid   = element_blank(),
+    panel.border = element_rect(fill = NA, color = "black", linewidth = 1, linetype = "solid"),
+    plot.margin  = margin(t = 10, r = 10, b = 10, l = 10)
+  )
+print(p)
+ggsave("~/Desktop/codes/figures/Ex_Fig3a.pdf",
+       plot = p, width = 6.5, height = 5.5, dpi = 600)
+```
+
+```{r,fig.width=6,fig.height=5.5}
+rm(list = ls())
+
+# ======================
+# Load packages
+# ======================
+library(ggplot2)
+library(dplyr)
+library(ggsignif)
+library(readxl)
+library(patchwork)
+library(car)
+setwd("~/Desktop/codes")
+
+# ==================================================================
+df_c <- read_excel("~/Desktop/codes/data/Ex_Fig3_data.xlsx",
+                   sheet = "exp2a")
+
+raw_val <- as.numeric(df_c$risk_score)
+
+df_c$risk_score <- (raw_val - min(raw_val, na.rm = TRUE)) /
+  (max(raw_val, na.rm = TRUE) - min(raw_val, na.rm = TRUE)) * 100
+
+cat("标准化后的 risk_score 数值范围：\n")
+print(range(df_c$risk_score, na.rm = TRUE))
+
+df_c$treatment <- factor(df_c$treatment,
+                         levels = c("Non-acidified", "Acidified"),
+                         labels = c("Control", "Acid added"))
+
+test_res <- t.test(risk_score ~ treatment, data = df_c,
+                   alternative = "less", var.equal = TRUE)
+
+p_val <- test_res$p.value
+t_val <- test_res$statistic
+
+# ---- 截断到三位小数，避免 0.049 -> 0.050 ----
+trunc3 <- function(x) floor(x * 1000) / 1000
+
+fmt_p <- ifelse(p_val < 0.0001,
+                sprintf("%.2e", p_val),
+                sprintf("%.3f", trunc3(p_val)))
+
+stat_label <- sprintf(
+  "bolditalic(t) == bold('%.2f') * ',' ~ bolditalic(p) == bold('%s')",
+  t_val, fmt_p
+)
+
+cat("--- One-tailed Student t-test (Acid added > Control) ---\n")
+cat("t =", t_val, " | p =", p_val, " | 显示 p =", fmt_p, "\n")
+
+# 设置颜色
+group_colors <- c("Control" = "#B07AA1", "Acid added" = "#6BAED6")
+
+y_max   <- max(df_c$risk_score, na.rm = TRUE)
+y_range <- diff(range(df_c$risk_score, na.rm = TRUE))
+y_pos   <- y_max + y_range * 0.15
+
+p <- ggplot(df_c, aes(x = treatment, y = risk_score, fill = treatment)) +
+  geom_boxplot(width = 0.5, alpha = 0.5, linewidth = 0.5,
+               outlier.shape = NA) +
+  geom_jitter(aes(color = treatment),
+              position = position_jitter(width = 0.15),
+              size = 8, alpha = 0.5, show.legend = FALSE) +
+  scale_color_manual(values = group_colors) +
+  scale_fill_manual(values  = group_colors) +
+  geom_signif(
+    comparisons = list(c("Control", "Acid added")),
+    y_position  = y_pos,
+    annotations = stat_label,
+    parse       = TRUE,
+    textsize    = 6,
+    size        = 1.2,
+    tip_length  = 0.02,
+    vjust       = -0.6
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0.05, 0.28))) +
+  labs(x = NULL,
+       y = "Risk score") +
+  theme_bw() +
+  theme(
+    text = element_text(size = 12, colour = "black", face = "bold"),
+    legend.position = "none",
+    axis.text.x  = element_text(colour = "black", size = 16, face = "bold"),
+    axis.text.y  = element_text(colour = "black", size = 10, face = "bold"),
+    axis.title.y = element_text(colour = "black", size = 16, face = "bold",
+                                angle = 90),
+    axis.title.x = element_text(colour = "black", size = 16, face = "bold"),
+    axis.ticks.y = element_line(color = "black", linewidth = 0.6),
+    axis.ticks.x = element_line(color = "black", linewidth = 0.6),
+    panel.grid   = element_blank(),
+    panel.border = element_rect(fill = NA, color = "black",
+                                linewidth = 1, linetype = "solid"),
+    plot.margin  = margin(t = 10, r = 10, b = 10, l = 10)
+  )
+
+p
+ggsave("~/Desktop/codes/figures/Ex_Fig3b.pdf",
+       plot = p, width = 6, height = 5.5, dpi = 600)
+```
+
+```{r,fig.width=6,fig.height=6.5}
+setwd("~/Desktop/codes")
+rm(list = ls())
+
+library(readxl)
+library(ggplot2)
+library(dplyr)
+library(agricolae)
+library(car)
+library(rstatix)
+library(dunn.test)
+library(patchwork)
+
+# ==================================================================
+# Plot E: risk_score ~ treatment2 (two-way ANOVA + CLD)
+# ==================================================================
+da_e <- read_excel("~/Desktop/codes/data/Ex_Fig3_data.xlsx", sheet = "exp2b")
+da_e$treatment2 <- factor(da_e$treatment2,
+                          levels = c("N0-L0", "N20-L0", "N0-L45", "N20-L45"))
+
+# ==================================================================
+# 1. 在分析前，将 risk_score 归一化到 0-100
+# ==================================================================
+da_e$risk_score <- (da_e$risk_score - min(da_e$risk_score, na.rm = TRUE)) / 
+  (max(da_e$risk_score, na.rm = TRUE) - min(da_e$risk_score, na.rm = TRUE)) * 100
+
+# 检查归一化范围
+cat("归一化后的 risk_score 范围：\n")
+print(range(da_e$risk_score, na.rm = TRUE))
+
+# 提取因素变量
+da_e$N <- factor(sub("-.*", "", as.character(da_e$treatment2)), levels = c("N0", "N20"))
+da_e$L <- factor(sub(".*-", "", as.character(da_e$treatment2)), levels = c("L0", "L45"))
+
+yvar      <- "risk_score"
+ylab_ros  <- "Risk score" # 更新 Y 轴标签
+
+col11 <- c("#1A1C60","#E27D7C", "#B983DF","#8B5A2B")
+
+trt_labs <- c(
+  "N0-L0"   = "Control",
+  "N20-L0"  = "N",
+  "N0-L45"  = "L",
+  "N20-L45" = "N+L"
+)
+
+# ===== 双因素 ANOVA 文本：两行显示，N/L 在上，N×L 在下 =====
+anova_lab <- function(y, N, L) {
+  fit <- aov(y ~ N * L)
+  s   <- summary(fit)[[1]]
+  fmt <- function(x) ifelse(is.na(x), "NA",
+                            ifelse(x < 0.001,
+                                   format(x, scientific = TRUE, digits = 3),
+                                   sprintf("%.3f", x)))
+  f1 <- fmt(s[1, "F value"]); p1 <- fmt(s[1, "Pr(>F)"])
+  f2 <- fmt(s[2, "F value"]); p2 <- fmt(s[2, "Pr(>F)"])
+  f3 <- fmt(s[3, "F value"]); p3 <- fmt(s[3, "Pr(>F)"])
+  
+  sprintf(
+    paste0(
+      "atop(",
+      "bold(N)*':'~bolditalic(F)==bold(\"%s\")*','~bolditalic(p)==bold(\"%s\")*'   '*",
+      "bold(L)*':'~bolditalic(F)==bold(\"%s\")*','~bolditalic(p)==bold(\"%s\"), ",
+      "bold(N*'\u00D7'*L)*':'~bolditalic(F)==bold(\"%s\")*','~bolditalic(p)==bold(\"%s\")",
+      ")"
+    ),
+    f1, p1, f2, p2, f3, p3
+  )
+}
+
+# 正态性检验与方差齐性检验（基于归一化后的数据）
+shapiro_res <- da_e %>%
+  group_by(treatment2) %>%
+  summarise(W = shapiro.test(.data[[yvar]])$statistic,
+            p = shapiro.test(.data[[yvar]])$p.value,
+            .groups = "drop")
+lev <- leveneTest(as.formula(paste(yvar, "~ treatment2")), data = da_e)
+normal_ok <- all(shapiro_res$p > 0.05)
+var_ok    <- lev$`Pr(>F)`[1] > 0.05
+
+if (normal_ok && var_ok) {
+  method <- "Tukey HSD"
+} else if (normal_ok && !var_ok) {
+  method <- "Games-Howell"
+} else {
+  method <- "Kruskal-Wallis + Dunn"
+}
+
+cld_from_pairs <- function(groups, pairs, p_col = "p.adj", alpha = 0.05) {
+  groups <- as.character(groups)
+  n <- length(groups)
+  diff_mat <- matrix(FALSE, n, n, dimnames = list(groups, groups))
+  for (i in seq_len(nrow(pairs))) {
+    g1 <- as.character(pairs[[1]][i]); g2 <- as.character(pairs[[2]][i])
+    p  <- pairs[[p_col]][i]
+    if (!is.na(p) && p < alpha) {
+      diff_mat[g1, g2] <- TRUE; diff_mat[g2, g1] <- TRUE
+    }
+  }
+  letters_pool <- letters
+  assign <- rep(NA_character_, n); names(assign) <- groups
+  current_letter <- 1; remaining <- groups
+  while (length(remaining) > 0) {
+    grp_set <- remaining[1]
+    for (g in remaining[-1]) {
+      ok <- TRUE
+      for (h in grp_set) if (diff_mat[g, h]) { ok <- FALSE; break }
+      if (ok) grp_set <- c(grp_set, g)
+    }
+    for (g in grp_set) {
+      assign[g] <- ifelse(is.na(assign[g]), letters_pool[current_letter],
+                          paste0(assign[g], letters_pool[current_letter]))
+    }
+    remaining <- setdiff(remaining, grp_set)
+    current_letter <- current_letter + 1
+  }
+  data.frame(grp = groups, sig_lab = assign, stringsAsFactors = FALSE)
+}
+
+df2 <- data.frame(y = da_e[[yvar]], trt = da_e$treatment2)
+if (method == "Tukey HSD") {
+  fit <- aov(y ~ trt, data = df2)
+  hsd <- agricolae::HSD.test(fit, "trt", group = TRUE)
+  g   <- hsd$groups
+  lab <- data.frame(grp = rownames(g), sig_lab = as.character(g$groups),
+                    stringsAsFactors = FALSE)
+} else if (method == "Games-Howell") {
+  gh  <- rstatix::games_howell_test(df2, y ~ trt)
+  lab <- cld_from_pairs(unique(df2$trt), gh, p_col = "p.adj")
+} else {
+  dt  <- rstatix::dunn_test(df2, y ~ trt, p.adjust.method = "BH")
+  lab <- cld_from_pairs(unique(df2$trt), dt, p_col = "p.adj")
+}
+
+ymin <- min(da_e[[yvar]], na.rm = TRUE)
+ymax <- max(da_e[[yvar]], na.rm = TRUE)
+yran <- ymax - ymin
+
+mx <- da_e %>%
+  group_by(treatment2) %>%
+  summarise(max_y = max(.data[[yvar]], na.rm = TRUE) + 0.08 * yran,
+            .groups = "drop")
+lab <- left_join(lab, mx, by = c("grp" = "treatment2"))
+
+anova_txt <- anova_lab(da_e[[yvar]], da_e$N, da_e$L)
+
+p <- ggplot(da_e, aes(x = treatment2, y = .data[[yvar]])) +
+  geom_jitter(aes(fill = treatment2, color = treatment2),
+              shape = 21, stroke = 0.4,
+              position = position_jitterdodge(jitter.width = 0.15,
+                                              dodge.width  = 0.5),
+              size = 8, alpha = 0.8) +
+  geom_boxplot(aes(fill = treatment2),
+               width = 0.5, alpha = 0.5, linewidth = 0.4, 
+               position = position_dodge(0.5), outlier.shape = NA) +
+  scale_x_discrete(labels = trt_labs) +
+  scale_fill_manual(values = col11, labels = trt_labs) +
+  scale_color_manual(values = col11, labels = trt_labs) +
+  geom_text(data = lab, aes(x = grp, y = max_y, label = sig_lab),
+            size = 6, fontface = "bold", colour = "black",
+            inherit.aes = FALSE) +
+  labs(subtitle = parse(text = anova_txt),
+       fill = "Treatment", color = "Treatment",
+       x = "", y = ylab_ros) +
+  theme_bw() +
+  theme(
+    text = element_text(size = 12, colour = "black", face = "bold"),
+    plot.subtitle = element_text(hjust = 0.5, size = 16, face = "bold",
+                                 colour = "black", lineheight = 1.1,
+                                 margin = margin(t = 0, b = 6)),
+    legend.position = "none",
+    axis.text.x  = element_text(colour = "black", size = 16, face = "bold"),
+    axis.text.y  = element_text(colour = "black", size = 10, face = "bold"),
+    axis.title.y = element_text(colour = "black", size = 16, face = "bold"),
+    axis.title.x = element_text(colour = "black", size = 16, face = "bold"),
+    axis.line    = element_line(colour = "black", linewidth = 0.6),
+    axis.ticks   = element_line(colour = "black", linewidth = 0.6),
+    panel.grid   = element_blank(),
+    panel.border = element_rect(fill = NA, color = "black",
+                                linewidth = 1, linetype = "solid"),
+    plot.margin  = margin(t = 10, r = 10, b = 10, l = 10)
+  ) +
+  scale_y_continuous(
+    limits = c(ymin - 0.05 * yran, ymax + 0.30 * yran),
+    expand = c(0, 0)
+  )
+
+print(p)
+ggsave("~/Desktop/codes/figures/Ex_Fig3c.pdf", p, width = 6, height = 6.5, dpi = 600)
+
+```
+
+
+
+```{r,fig.width=6,fig.height=6.5}
+setwd("~/Desktop/codes")
+rm(list = ls())
+library(readxl)
+library(ggplot2)
+library(dplyr)
+library(agricolae)
+library(car)
+library(patchwork)
+da_g <- read_excel("~/Desktop/codes/data/Ex_Fig3_data.xlsx", sheet = "exp2c")
+da_g$treatment2 <- factor(da_g$treatment2,
+                          levels = c("N0-C0", "N50-C0", "N0-C2000", "N50-C2000"))
+da_g$risk_score <- (da_g$risk_score - min(da_g$risk_score, na.rm = TRUE)) / 
+  (max(da_g$risk_score, na.rm = TRUE) - min(da_g$risk_score, na.rm = TRUE)) * 100
+cat("归一化后的 risk_score 范围：\n")
+print(range(da_g$risk_score, na.rm = TRUE))
+da_g$N <- factor(sub("-.*", "", as.character(da_g$treatment2)), levels = c("N0", "N50"))
+da_g$C <- factor(sub(".*-", "", as.character(da_g$treatment2)), levels = c("C0", "C2000"))
+yvar      <- "risk_score"
+ylab_ros  <- "Risk score" # 更新 Y 轴标签
+
+col11 <- c("#7D7D7D", "#CC4125", "#F5C87A", "#8FD3F4")
+
+trt_labs <- c(
+  "N0-C0"     = "Control",
+  "N50-C0"    = "N",
+  "N0-C2000"  = "C",
+  "N50-C2000" = "N+C"
+)
+
+# ===== 双因素 ANOVA 文本：两行，N/C 在上，N×C 在下 =====
+anova_lab <- function(y, N, C) {
+  df_tmp <- data.frame(y = y, N = N, C = C)
+  fit <- aov(y ~ N * C, data = df_tmp)
+  anova3 <- Anova(fit, type = "III")
+  s   <- as.data.frame(anova3)
+  
+  fmt <- function(x) ifelse(is.na(x), "NA",
+                            ifelse(x < 0.001,
+                                   format(x, scientific = TRUE, digits = 3),
+                                   sprintf("%.3f", x)))
+  f1 <- fmt(s["N", "F value"]); p1 <- fmt(s["N", "Pr(>F)"])
+  f2 <- fmt(s["C", "F value"]); p2 <- fmt(s["C", "Pr(>F)"])
+  f3 <- fmt(s["N:C", "F value"]); p3 <- fmt(s["N:C", "Pr(>F)"])
+  
+  sprintf(
+    paste0(
+      "atop(",
+      "bold(N)*':'~bolditalic(F)==bold(\"%s\")*','~bolditalic(p)==bold(\"%s\")*'   '*",
+      "bold(C)*':'~bolditalic(F)==bold(\"%s\")*','~bolditalic(p)==bold(\"%s\"), ",
+      "bold(N*'\u00D7'*C)*':'~bolditalic(F)==bold(\"%s\")*','~bolditalic(p)==bold(\"%s\")",
+      ")"
+    ),
+    f1, p1, f2, p2, f3, p3
+  )
+}
+df2 <- data.frame(y = da_g[[yvar]], trt = da_g$treatment2)
+fit_trt <- aov(y ~ trt, data = df2)
+hsd <- agricolae::HSD.test(fit_trt, "trt", group = TRUE, console = FALSE)
+lab <- data.frame(
+  grp = rownames(hsd$groups),
+  sig_lab = as.character(hsd$groups$groups),
+  stringsAsFactors = FALSE
+)
+ymin <- min(da_g[[yvar]], na.rm = TRUE)
+ymax <- max(da_g[[yvar]], na.rm = TRUE)
+yran <- ymax - ymin
+
+mx <- da_g %>%
+  group_by(treatment2) %>%
+  summarise(max_y = max(.data[[yvar]], na.rm = TRUE) + 0.08 * yran,
+            .groups = "drop")
+
+lab <- left_join(lab, mx, by = c("grp" = "treatment2"))
+
+anova_txt <- anova_lab(da_g[[yvar]], da_g$N, da_g$C)
+
+# 绘图
+p <- ggplot(da_g, aes(x = treatment2, y = .data[[yvar]])) +
+  geom_jitter(aes(fill = treatment2, color = treatment2),
+              position = position_dodge(0.5),
+              size = 8, alpha = 0.8) +   
+  geom_boxplot(aes(fill = treatment2),
+               width = 0.5, alpha = 0.6, linewidth = 0.4,
+               position = position_dodge(0.5), outlier.shape = NA) +
+  scale_x_discrete(labels = trt_labs) +
+  scale_fill_manual(values = col11, labels = trt_labs) +
+  scale_color_manual(values = col11, labels = trt_labs) +
+  geom_text(data = lab, aes(x = grp, y = max_y, label = sig_lab),
+            size = 6, fontface = "bold", colour = "black",
+            inherit.aes = FALSE) +
+  labs(
+    subtitle = parse(text = anova_txt),
+    fill     = "Treatment",
+    color    = "Treatment",
+    x        = "",
+    y        = ylab_ros
+  ) +
+  theme_bw() +
+  theme(
+    text = element_text(size = 12, colour = "black", face = "bold"),
+    plot.subtitle = element_text(hjust = 0.5, size = 16,
+                                 face = "bold", colour = "black",
+                                 lineheight = 1.1,
+                                 margin = margin(t = 0, b = 6)),
+    legend.position = "none",
+    axis.text.x  = element_text(colour = "black", size = 16, face = "bold"),
+    axis.text.y  = element_text(colour = "black", size = 10, face = "bold"),
+    axis.title.y = element_text(colour = "black", size = 16, face = "bold"),
+    axis.title.x = element_text(colour = "black", size = 16, face = "bold"),
+    axis.line    = element_line(colour = "black", linewidth = 0.6),
+    axis.ticks   = element_line(colour = "black", linewidth = 0.6),
+    panel.grid   = element_blank(),
+    panel.border = element_rect(fill = NA, color = "black",
+                                linewidth = 1, linetype = "solid"),
+    plot.margin  = margin(t = 10, r = 10, b = 10, l = 10)
+  ) +
+  scale_y_continuous(
+    limits = c(ymin - 0.05 * yran, ymax + 0.30 * yran),
+    expand = c(0, 0)
+  )
+print(p)
+output_dir <- "~/Desktop/codes/figures"
+ggsave("~/Desktop/codes/figures/Ex_Fig3d.pdf", p, width = 6, height = 6.5, dpi = 600)
+
+
+```
+

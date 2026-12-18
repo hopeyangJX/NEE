@@ -1,0 +1,7 @@
+"Analysis","R","P","R2"
+"Mantel ARG-MRG",0.84,1e-04,NA
+"Mantel ARG-ABG",0.537,1e-04,NA
+"Partial Mantel ARG-MRG | ABG",0.765,1e-04,NA
+"Partial Mantel ARG-ABG | MRG",0.013,0.405,NA
+"Residual lm ARG-MRG | ABG",NA,1.55e-96,0.586
+"Residual lm ARG-ABG | MRG",NA,0.773,0
